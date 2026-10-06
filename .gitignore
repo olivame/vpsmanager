@@ -1,0 +1,32 @@
+# Local secrets and environment settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+ssh_user_ca
+
+# Persistent data and runtime files
+/data/
+/run/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+
+# Generated binaries
+/bin/
+/vps
+/vps.exe
+/vpsmanager
+
+# Local tooling and editor files
+/.agents/
+/.aws/
+/.codex/
+/.idea/
+/.vscode/
+.DS_Store
+*.swp
+*.swo

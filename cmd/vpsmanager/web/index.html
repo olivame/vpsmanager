@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VPS Manager</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1020; --panel:#111a2e; --panel2:#17223b; --line:#273653; --text:#edf3ff; --muted:#9aabc8; --brand:#75a7ff; --ok:#54d39b; --warn:#ffc76a; --danger:#ff7788; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(circle at 10% 0%,#1a2d55 0,#0b1020 42rem); color:var(--text); font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    a { color:var(--brand); }
+    .shell { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:28px 0 56px; }
+    .brand { display:flex; align-items:center; gap:12px; margin-bottom:32px; }
+    .mark { width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#78b5ff,#765eff); display:grid;place-items:center;font-weight:800;box-shadow:0 8px 30px #526cff33; }
+    h1,h2,h3,p { margin-top:0; } h1 { font-size:25px; margin-bottom:3px; } h2 { font-size:20px; margin-bottom:5px; } h3 { font-size:16px; margin-bottom:8px; }
+    .sub,.muted { color:var(--muted); } .sub { font-size:13px; }
+    .grid { display:grid; gap:16px; } .cards { grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:18px; } .two { grid-template-columns:1.2fr .8fr; }
+    .panel,.card { background:linear-gradient(145deg,#121d35ee,#0f1729ee); border:1px solid var(--line); border-radius:16px; padding:20px; box-shadow:0 12px 40px #00000025; }
+    .card .number { font-size:29px; font-weight:750; margin:8px 0 0; } .card .label { color:var(--muted); font-size:13px; }
+    .view { display:none; } .view.active { display:block; }
+    .auth { width:min(440px,100%); margin:11vh auto 0; } .auth .brand { justify-content:center; } .auth h1 { text-align:center; }
+    label { display:block; color:var(--muted); font-size:13px; margin:13px 0 6px; }
+    input,textarea,select { width:100%; color:var(--text); background:#0b1325; border:1px solid #304260; border-radius:9px; padding:10px 12px; font:inherit; outline:none; }
+    input:focus,textarea:focus,select:focus { border-color:var(--brand); box-shadow:0 0 0 3px #75a7ff1c; } textarea { min-height:90px; resize:vertical; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+    button { border:0; border-radius:9px; padding:10px 15px; color:#081225; background:var(--brand); font:600 14px inherit; cursor:pointer; } button:hover { filter:brightness(1.1); } button.secondary { color:var(--text); background:#263653; } button.danger { color:#fff; background:#a83b58; } button:disabled { opacity:.55;cursor:not-allowed; }
+    form button { margin-top:16px; } .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .between { justify-content:space-between; } .right { text-align:right; }
+    .notice { padding:12px 14px; border:1px solid #3d5276; background:#17233d; border-radius:10px; color:#c8d7f3; margin:14px 0; } .notice.ok { border-color:#2d785e;background:#102c2b; } .notice.warn { border-color:#886a37;background:#302514; } .notice.error { border-color:#843c51;background:#321923; color:#ffd9df; }
+    .table-wrap { overflow:auto; } table { width:100%;border-collapse:collapse;min-width:680px; } th,td { text-align:left;padding:12px 9px;border-bottom:1px solid #22304c;vertical-align:top; } th { color:var(--muted);font-size:12px;font-weight:600; } td small { color:var(--muted);display:block; } .pill { display:inline-block;padding:3px 8px;border-radius:999px;background:#213250;color:#c8d8fa;font-size:12px;margin:2px 3px 2px 0; } .pill.ok { background:#133c35;color:#8ef0c3; } .pill.revoked { background:#432231;color:#ff9eac; }
+    .empty { text-align:center;padding:28px;color:var(--muted); } .topbar { margin-bottom:20px; } .section { margin-top:18px; } .code { font:700 34px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:7px; color:#fff; margin:18px 0; } .copy { word-break:break-all; font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:#b9c9e7; }
+    details summary { cursor:pointer;color:var(--brand); } .check { display:flex;align-items:center;gap:8px;margin:10px 0;color:var(--muted); } .check input { width:auto; }
+    @media(max-width:850px){ .cards{grid-template-columns:repeat(2,minmax(0,1fr));}.two{grid-template-columns:1fr;} } @media(max-width:520px){ .shell{width:min(100% - 22px,1180px);padding-top:18px;} .cards{gap:10px;} .panel,.card{padding:15px;} .card .number{font-size:24px;} }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section id="login-view" class="view auth">
+      <div class="brand"><div class="mark">V</div><div><h1>VPS Manager</h1><div class="sub">Identity-first SSH access control</div></div></div>
+      <div class="panel">
+        <h2>登录控制面</h2><p id="login-hint" class="muted">使用管理员账户登录。</p>
+        <div id="login-message"></div>
+        <form id="login-form">
+          <label for="login-user">用户名</label><input id="login-user" name="username" value="admin" autocomplete="username" required>
+          <label for="login-password">密码</label><input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <button type="submit">登录</button>
+        </form>
+        <p class="sub" style="margin:15px 0 0">新设备请运行 <code>vps login</code>，浏览器会打开设备审批页。</p>
+      </div>
+    </section>
+
+    <section id="setup-view" class="view auth">
+      <div class="brand"><div class="mark">V</div><div><h1>VPS Manager</h1><div class="sub">首次初始化</div></div></div>
+      <div class="panel">
+        <h2>创建管理员</h2><p class="muted">设置完成后，一次性初始化令牌将不再接受重复初始化。</p>
+        <div id="setup-message"></div>
+        <form id="setup-form">
+          <label for="setup-token">初始化令牌</label><input id="setup-token" name="token" type="password" autocomplete="off" required>
+          <label for="setup-user">用户名</label><input id="setup-user" name="username" value="admin" autocomplete="username" required>
+          <label for="setup-password">管理员密码（至少 12 位）</label><input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+          <label for="setup-confirm">确认密码</label><input id="setup-confirm" type="password" autocomplete="new-password" minlength="12" required>
+          <button type="submit">完成初始化</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="pair-view" class="view auth">
+      <div class="brand"><div class="mark">V</div><div><h1>VPS Manager</h1><div class="sub">新设备注册</div></div></div>
+      <div class="panel">
+        <h2>审批这台设备</h2><p class="muted">确认这是你正在登录的新电脑。私钥只会在设备本地生成和保存。</p>
+        <div id="pair-message"></div><div id="pair-details"></div>
+        <button id="approve-pair" type="button">批准注册</button>
+        <button id="pair-login" class="secondary" type="button" style="display:none">先登录管理员账户</button>
+      </div>
+    </section>
+
+    <section id="app-view" class="view">
+      <div class="row between topbar">
+        <div class="brand" style="margin:0"><div class="mark">V</div><div><h1>VPS Manager</h1><div class="sub">统一管理设备身份、服务器和短期 SSH Certificate</div></div></div>
+        <div class="row"><span id="whoami" class="muted"></span><button id="logout" class="secondary">退出</button></div>
+      </div>
+      <div id="app-message"></div>
+      <div class="grid cards">
+        <div class="card"><div class="label">纳管服务器</div><div id="server-count" class="number">—</div></div>
+        <div class="card"><div class="label">活跃设备</div><div id="device-count" class="number">—</div></div>
+        <div class="card"><div class="label">已撤销设备</div><div id="revoked-count" class="number">—</div></div>
+        <div class="card"><div class="label">CA 状态</div><div id="ca-status" class="number" style="font-size:20px">—</div></div>
+      </div>
+
+      <div class="grid two">
+        <section class="panel">
+          <div class="row between"><div><h2>Servers</h2><p class="muted">服务器元数据和 SSH Host Identity。</p></div><button id="refresh" class="secondary">刷新</button></div>
+          <div id="servers-table" class="table-wrap"></div>
+        </section>
+        <section class="panel">
+          <h2>添加服务器</h2><p class="muted">推荐使用 CLI 的 <code>vps add</code>，它会先展示 Host Key 指纹并执行可回滚的 SSH CA 纳管。</p>
+          <form id="server-form">
+            <label>名称</label><input name="name" placeholder="gpu01" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}">
+            <label>主机名或 IP</label><input id="server-hostname" name="hostname" placeholder="1.2.3.4" required>
+            <div class="row"><div style="flex:1"><label>端口</label><input name="port" type="number" value="22" min="1" max="65535" required></div><div style="flex:1"><label>登录用户</label><input name="default_user" value="root" required></div></div>
+            <div class="row"><div style="flex:1"><label>Provider</label><input name="provider" placeholder="Hetzner"></div><div style="flex:1"><label>Region <span id="region-hint" class="sub">留空自动探测</span></label><input id="server-region" name="region" placeholder="例如 US-CA（可手动修改）"></div></div>
+            <label>标签（逗号分隔）</label><input name="tags" placeholder="personal,production">
+            <label>SSH Host Public Key</label><textarea name="host_key" placeholder="ssh-ed25519 AAAA..." required></textarea>
+            <label>描述</label><input name="description" placeholder="可选">
+            <button type="submit">保存服务器</button>
+          </form>
+        </section>
+      </div>
+
+      <section class="panel section"><div class="row between"><div><h2>Devices</h2><p class="muted">每台设备使用独立私钥；撤销后不能再获取新的证书。</p></div></div><div id="devices-table" class="table-wrap"></div></section>
+      <section class="panel section"><h2>最近审计</h2><div id="audit-table" class="table-wrap"></div></section>
+      <section class="panel section"><h2>客户端</h2><p class="muted">新电脑按平台下载：</p><p><a href="/download/vps-windows-amd64.exe">Windows x64</a> · <a href="/download/vps-linux-amd64">Linux x64</a> · <a href="/download/vps-darwin-arm64">macOS Apple Silicon</a></p><pre class="notice">vps login --server https://vps-auth.olivame.xyz</pre><p class="muted">连接时执行 <code>vps ssh &lt;server&gt;</code>。SSH 数据流量仍由客户端直连目标 VPS，不经过本控制面。</p></section>
+    </section>
+  </main>
+<script>
+(() => {
+  const qs = new URLSearchParams(location.search);
+  const state = { csrf: readCookie('vps_csrf'), pair: qs.get('id') || '', code: qs.get('code') || '', servers: [], devices: [] };
+  const el = id => document.getElementById(id);
+  const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const date = value => value ? new Date(Number(value) * 1000).toLocaleString() : '—';
+  function readCookie(name) { return document.cookie.split('; ').find(x => x.startsWith(name+'='))?.slice(name.length+1) || ''; }
+  function show(name) { document.querySelectorAll('.view').forEach(x => x.classList.remove('active')); el(name+'-view').classList.add('active'); }
+  function message(target, text, type='') { el(target).innerHTML = text ? `<div class="notice ${type}">${escapeHTML(text)}</div>` : ''; }
+  async function api(path, options={}) {
+    const opts = {...options, headers:{...(options.headers||{})}};
+    if (opts.body && typeof opts.body !== 'string') { opts.body = JSON.stringify(opts.body); opts.headers['Content-Type'] = 'application/json'; }
+    state.csrf = state.csrf || readCookie('vps_csrf');
+    if (opts.method && opts.method !== 'GET' && state.csrf) opts.headers['X-CSRF-Token'] = state.csrf;
+    const response = await fetch(path, opts);
+    let body = {}; try { body = await response.json(); } catch (_) {}
+    if (!response.ok) throw new Error(body.error || `请求失败（${response.status}）`);
+    return body;
+  }
+  async function start() {
+    try {
+      const status = await api('/api/status');
+      if (!status.initialized) { show('setup'); return; }
+      const me = await api('/api/me');
+      if (me.username) { if (state.pair) showPair(); else showApp(me); } else throw new Error('not logged in');
+    } catch (_) { if (state.pair) { show('login'); el('login-hint').textContent='登录后即可审批新设备。'; } else show('login'); }
+  }
+  el('login-form').addEventListener('submit', async event => {
+    event.preventDefault(); message('login-message','');
+    const form = new FormData(event.target);
+    try { const result = await api('/api/auth/login',{method:'POST',body:{username:form.get('username'),password:form.get('password')}}); state.csrf=result.csrf_token; message('login-message','登录成功','ok'); const me=await api('/api/me'); setTimeout(()=>state.pair?showPair():showApp(me),200); }
+    catch (error) { message('login-message',error.message,'error'); }
+  });
+  el('setup-form').addEventListener('submit', async event => {
+    event.preventDefault(); message('setup-message',''); const form=new FormData(event.target);
+    if (form.get('password') !== el('setup-confirm').value) { message('setup-message','两次密码不一致','error'); return; }
+    try { await api('/api/setup',{method:'POST',body:{token:form.get('token'),username:form.get('username'),password:form.get('password')}}); message('setup-message','初始化完成，请登录','ok'); setTimeout(()=>show('login'),600); }
+    catch(error){ message('setup-message',error.message,'error'); }
+  });
+  async function showPair() { show('pair'); el('pair-details').innerHTML=`<div class="code">${escapeHTML(state.code || '请查看 CLI')}</div><p class="muted">配对编号：<span class="copy">${escapeHTML(state.pair)}</span></p>`; try { await api('/api/me'); el('approve-pair').style.display='inline-block'; el('pair-login').style.display='none'; } catch (_) { el('approve-pair').style.display='none'; el('pair-login').style.display='inline-block'; } }
+  el('pair-login').addEventListener('click',()=>show('login'));
+  el('approve-pair').addEventListener('click', async () => { message('pair-message','正在注册设备…'); try { await api('/api/pairings/approve',{method:'POST',body:{pairing_id:state.pair,code:state.code}}); message('pair-message','设备已批准。可以回到 CLI 等待登录完成。','ok'); el('approve-pair').disabled=true; } catch(error) { message('pair-message',error.message,'error'); } });
+  async function showApp(me) { show('app'); el('whoami').textContent=`${me.username}${me.device_name?' · '+me.device_name:''}`; await loadAll(); }
+  async function loadAll() { try { const [servers,devices,audit,ca] = await Promise.all([api('/api/servers'),api('/api/devices'),api('/api/audit'),api('/api/ca/public-key')]); state.servers=servers;state.devices=devices; renderServers();renderDevices();renderAudit(audit); el('server-count').textContent=servers.length;el('device-count').textContent=devices.filter(x=>x.status==='active').length;el('revoked-count').textContent=devices.filter(x=>x.status==='revoked').length;el('ca-status').textContent=ca.public_key?'已就绪':'缺失'; message('app-message',''); } catch(error) { message('app-message',error.message,'error'); } }
+  function renderServers() { if(!state.servers.length){el('servers-table').innerHTML='<div class="empty">还没有服务器，使用 CLI 纳管第一台。</div>';return;} el('servers-table').innerHTML='<table><thead><tr><th>名称</th><th>地址</th><th>位置</th><th>标签</th><th>Host Key</th><th></th></tr></thead><tbody>'+state.servers.map(s=>`<tr><td><strong>${escapeHTML(s.name)}</strong><small>${escapeHTML(s.default_user)}</small></td><td>${escapeHTML(s.hostname)}:${s.port}</td><td>${escapeHTML(s.provider||'—')}<small>${escapeHTML(s.region||'')}</small></td><td>${(s.tags||[]).map(t=>`<span class="pill">${escapeHTML(t)}</span>`).join('')}</td><td><span class="copy">${escapeHTML(s.host_key_fingerprint)}</span><small>${escapeHTML(s.host_key_algorithm)}</small></td><td><button class="danger delete-server" data-name="${escapeHTML(s.name)}">删除</button></td></tr>`).join('')+'</tbody></table>'; document.querySelectorAll('.delete-server').forEach(button=>button.addEventListener('click',()=>deleteServer(button.dataset.name))); }
+  function renderDevices() { if(!state.devices.length){el('devices-table').innerHTML='<div class="empty">还没有注册设备。运行 <code>vps login</code> 开始注册。</div>';return;} el('devices-table').innerHTML='<table><thead><tr><th>名称</th><th>状态</th><th>Fingerprint</th><th>创建时间</th><th>最近活动</th><th></th></tr></thead><tbody>'+state.devices.map(d=>`<tr><td><strong>${escapeHTML(d.name)}</strong><small>${escapeHTML(d.id)}</small></td><td><span class="pill ${d.status==='active'?'ok':'revoked'}">${d.status==='active'?'Active':'Revoked'}</span></td><td class="copy">${escapeHTML(d.fingerprint)}</td><td>${date(d.created_at)}</td><td>${date(d.last_seen_at)}</td><td>${d.status==='active'?`<button class="danger revoke-device" data-id="${escapeHTML(d.id)}">撤销</button>`:'—'}</td></tr>`).join('')+'</tbody></table>'; document.querySelectorAll('.revoke-device').forEach(button=>button.addEventListener('click',()=>revokeDevice(button.dataset.id))); }
+  function renderAudit(logs) { if(!logs.length){el('audit-table').innerHTML='<div class="empty">暂无审计记录。</div>';return;} el('audit-table').innerHTML='<table><thead><tr><th>时间</th><th>操作</th><th>目标</th><th>详情</th></tr></thead><tbody>'+logs.map(x=>`<tr><td>${date(x.created_at)}</td><td>${escapeHTML(x.action)}</td><td>${escapeHTML(x.target)}</td><td>${escapeHTML(x.detail)}</td></tr>`).join('')+'</tbody></table>'; }
+  let geoTimer = 0;
+  let geoRequest = 0;
+  async function detectRegion() {
+    const hostname = el('server-hostname').value.trim();
+    const region = el('server-region');
+    const hint = el('region-hint');
+    if (!hostname || region.value.trim()) return;
+    const request = ++geoRequest;
+    hint.textContent = '探测中…';
+    try {
+      const result = await api('/api/geo/lookup?hostname=' + encodeURIComponent(hostname));
+      if (request !== geoRequest) return;
+      if (!region.value.trim()) region.value = result.region || '';
+      hint.textContent = result.region ? `自动：${result.region}${result.city ? ' · ' + result.city : ''}` : '留空自动探测';
+    } catch (_) {
+      if (request === geoRequest) hint.textContent = '自动探测失败，保存时重试';
+    }
+  }
+  el('server-hostname').addEventListener('blur', detectRegion);
+  el('server-hostname').addEventListener('input', () => {
+    clearTimeout(geoTimer);
+    if (!el('server-region').value.trim()) geoTimer = setTimeout(detectRegion, 600);
+  });
+  el('server-region').addEventListener('input', () => {
+    if (el('server-region').value.trim()) { geoRequest++; el('region-hint').textContent = '手动值'; }
+    else el('region-hint').textContent = '留空自动探测';
+  });
+  async function deleteServer(name) { if(!confirm(`确定删除 ${name}？只删除平台记录，不会修改远端 VPS。`))return; try{await api('/api/servers/'+encodeURIComponent(name),{method:'DELETE'});await loadAll();}catch(error){message('app-message',error.message,'error');} }
+  async function revokeDevice(id) { if(!confirm('确定撤销这台设备？已有证书会在 TTL 到期后失效。'))return; try{await api('/api/devices/'+encodeURIComponent(id)+'/revoke',{method:'POST'});await loadAll();}catch(error){message('app-message',error.message,'error');} }
+  el('server-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    message('app-message','');
+    const form = new FormData(event.target);
+    const port = Number(form.get('port'));
+    const tags = String(form.get('tags') || '').split(',').map(x => x.trim()).filter(Boolean);
+    try {
+      const result = await api('/api/servers', {method:'POST', body:{name:form.get('name'),hostname:form.get('hostname'),port,default_user:form.get('default_user'),provider:form.get('provider'),region:form.get('region'),description:form.get('description'),host_key:form.get('host_key'),tags}});
+      event.target.reset();
+      event.target.port.value = 22;
+      event.target.default_user.value = 'root';
+      el('region-hint').textContent = result.region ? `已自动识别：${result.region}` : '留空自动探测';
+      message('app-message', result.region ? `服务器已保存，地区：${result.region}` : '服务器已保存（地区暂未识别）', 'ok');
+      await loadAll();
+    } catch(error) { message('app-message',error.message,'error'); }
+  });
+  el('refresh').addEventListener('click',loadAll);
+  el('logout').addEventListener('click',async()=>{await api('/api/auth/logout',{method:'POST'});location.href='/';});
+  start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+services:
+  signer:
+    build:
+      context: .
+    image: vpsmanager:local
+    command: ["signer"]
+    restart: unless-stopped
+    user: "1001:1000"
+    environment:
+      VPSMANAGER_CA_PRIVATE_KEY: /data/ca/ssh_user_ca
+      VPSMANAGER_SIGNER_SOCKET: /run/vpsmanager/signer.sock
+      VPSMANAGER_CERT_TTL: ${VPSMANAGER_CERT_TTL:-8h}
+    volumes:
+      - ./data/ca/ssh_user_ca:/data/ca/ssh_user_ca:ro
+      - ./run:/run/vpsmanager
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  manager:
+    build:
+      context: .
+    image: vpsmanager:local
+    command: ["server"]
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file:
+      - .env
+    environment:
+      VPSMANAGER_ADDR: ":8080"
+      VPSMANAGER_DB: /data/manager/manager.db
+      VPSMANAGER_CA_PUBLIC_KEY: /data/ca/ssh_user_ca.pub
+      VPSMANAGER_SIGNER_SOCKET: /run/vpsmanager/signer.sock
+    ports:
+      - "127.0.0.1:19080:8080"
+    volumes:
+      - ./data/manager:/data/manager
+      - ./data/ca/ssh_user_ca.pub:/data/ca/ssh_user_ca.pub:ro
+      - ./run:/run/vpsmanager
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      - signer
