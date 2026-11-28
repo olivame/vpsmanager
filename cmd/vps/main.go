@@ -535,7 +535,7 @@ func commandAdd(args []string) error {
 	if err := tempKnown.Close(); err != nil {
 		return err
 	}
-	fmt.Println("正在通过现有 SSH 凭据安装 CA（不会修改 authorized_keys）…")
+	fmt.Println("正在通过现有 SSH 凭据配置证书登录；如提示 sudo 密码，请输入远端用户的密码…")
 	bootstrapTarget := *user + "@" + host
 	if err := bootstrapRemote(bootstrapTarget, *port, *identity, ca.PublicKey, tempPath); err != nil {
 		return err
@@ -664,11 +664,8 @@ func normalizeSSHKey(raw string) (string, string, string, error) {
 
 func makeKnownHostsLine(host string, port int, key string) string {
 	hostToken := host
-	if strings.Contains(host, ":") {
-		hostToken = "[" + host + "]"
-	}
-	if port != 22 || strings.Contains(host, ":") {
-		hostToken += ":" + strconv.Itoa(port)
+	if port != 22 {
+		hostToken = "[" + host + "]:" + strconv.Itoa(port)
 	}
 	return hostToken + " " + key
 }
@@ -707,15 +704,20 @@ if command -v systemctl >/dev/null 2>&1; then
   ($sudo_cmd systemctl reload ssh 2>/dev/null || $sudo_cmd systemctl reload sshd 2>/dev/null || true)
 fi
 `, encoded)
-	args := []string{"-p", strconv.Itoa(port), "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + tempKnown}
+	args := []string{"-tt", "-x", "-p", strconv.Itoa(port), "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + tempKnown}
 	if identity != "" {
 		args = append(args, "-i", identity)
 	}
-	args = append(args, host, "bash", "-s")
+	// Pass the script as a shell-quoted command so stdin remains available for
+	// sudo's password prompt on the remote terminal.
+	args = append(args, host, "bash -c "+shellQuote(script))
 	cmd := exec.Command("ssh", args...)
-	cmd.Stdin = strings.NewReader(script)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
+}
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
 }
 
 func splitTags(raw string) []string {
