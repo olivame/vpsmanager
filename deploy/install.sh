@@ -29,12 +29,7 @@ chmod 0600 data/ca/ssh_user_ca
 chown 1000:1000 data/ca/ssh_user_ca.pub
 chmod 0644 data/ca/ssh_user_ca.pub
 
-install -d -o root -g root -m 0755 /var/lib/vpsmanager/downloads
-for client in vps-linux-amd64 vps-darwin-arm64 vps-windows-amd64.exe; do
-  if [[ -f "bin/$client" ]]; then
-    install -o root -g root -m 0755 "bin/$client" "/var/lib/vpsmanager/downloads/$client"
-  fi
-done
+bash deploy/publish-cli.sh
 
 docker compose -f docker-compose.yml up -d --build
 install -o root -g root -m 0644 deploy/caddy/vps-auth.olivame.xyz.conf /etc/caddy/conf.d/vps-auth.olivame.xyz.conf

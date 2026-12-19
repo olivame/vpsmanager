@@ -123,6 +123,10 @@ func main() {
 		err = commandSync(os.Args[2:])
 	case "export":
 		err = commandExport(os.Args[2:])
+	case "version", "--version":
+		fmt.Println(versionLine(cliVersion))
+	case "update":
+		err = commandUpdate(os.Args[2:])
 	case "doctor":
 		err = commandDoctor(os.Args[2:])
 	case "help", "--help", "-h":
@@ -138,7 +142,7 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Println("vps — VPS Manager CLI\n\nUsage:\n  vps login [--server URL] [--name DEVICE]\n  vps ls [--tag TAG] [--region REGION]\n  vps find TEXT\n  vps info SERVER\n  vps add [user@]host --name NAME [--port 22] [--user USER] [--yes]\n  vps ssh SERVER [-- COMMAND ...]\n  vps remove SERVER\n  vps device ls\n  vps device revoke DEVICE_ID\n  vps sync\n  vps export ssh-config\n  vps doctor\n\nDevice private keys are generated and kept under ~/.vpsmanager/.")
+	fmt.Println("vps — VPS Manager CLI\n\nUsage:\n  vps login [--server URL] [--name DEVICE]\n  vps ls [--tag TAG] [--region REGION]\n  vps find TEXT\n  vps info SERVER\n  vps add [user@]host --name NAME [--port 22] [--user USER] [--yes]\n  vps ssh SERVER [-- COMMAND ...]\n  vps remove SERVER\n  vps device ls\n  vps device revoke DEVICE_ID\n  vps sync\n  vps export ssh-config\n  vps doctor\n  vps version\n  vps update [--check]\n\nDevice private keys are generated and kept under ~/.vpsmanager/.")
 }
 
 func paths() (base, configPath, privateKey, publicKey, certDir, knownHosts string, err error) {
@@ -713,7 +717,7 @@ fi
 	args = append(args, host, "bash -c "+shellQuote(script))
 	cmd := exec.Command("ssh", args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	return cmd.Run()
+	return runSSHCommand(cmd, true)
 }
 
 func shellQuote(value string) string {
@@ -826,7 +830,8 @@ func runSSH(s server, privateKey, certPath, knownHosts string, remoteArgs []stri
 	// exec.Cmd inherits the terminal file descriptors, but ssh should still be
 	// told explicitly to allocate a remote PTY.  Without it some shells print
 	// the MOTD but do not initialize/display their normal interactive prompt.
-	if !test && len(remoteArgs) == 0 {
+	interactive := !test && len(remoteArgs) == 0
+	if interactive {
 		args = append(args, "-tt")
 	}
 	if test {
@@ -839,7 +844,7 @@ func runSSH(s server, privateKey, certPath, knownHosts string, remoteArgs []stri
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	var stderr bytes.Buffer
 	cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
-	if err := cmd.Run(); err != nil {
+	if err := runSSHCommand(cmd, interactive); err != nil {
 		if detail := strings.TrimSpace(stderr.String()); detail != "" {
 			return fmt.Errorf("%w: %s", err, detail)
 		}

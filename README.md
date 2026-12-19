@@ -81,9 +81,37 @@ vps add root@1.2.3.4 --name hk01 --provider Bandwagon
 vps add root@1.2.3.4 --name hk01 --provider Bandwagon --region HK
 ```
 
-命令会先显示扫描到的 Host Key 指纹，输入大写 `YES` 后，使用当前电脑已有的 SSH 凭据把 CA 公钥写入远端。未指定 `--region` 时，Control Plane 会解析主机名对应的公网 IP 并自动探测地区；探测服务不可用时不会阻止纳管。它不会删除或改写 `authorized_keys`。非 root 账号需要可用的 `sudo`；推荐先确保 `sudo -n true` 成功。
+命令会先显示扫描到的 Host Key 指纹，输入大写 `YES` 后，使用当前电脑已有的 SSH 凭据把 CA 公钥写入远端。未指定 `--region` 时，Control Plane 会解析主机名对应的公网 IP 并自动探测地区；探测服务不可用时不会阻止纳管。它不会删除或改写 `authorized_keys`。首次纳管需要配置远端 SSH 证书信任并重载 SSH 服务，非 root 账号需要 `sudo` 权限。CLI 会分配交互终端，支持按提示输入远端用户的 `sudo` 密码，也支持免密 `sudo`。后续 `vps ssh` 以配置的普通用户登录。
 
 Web 添加服务器时，主机名或 IP 失去焦点后会自动预览地区；Region 仍可手动修改。默认使用 `https://ipwho.is/{ip}`，可通过 `.env` 中的 `VPSMANAGER_GEOIP_URL` 替换为自己的 HTTPS GeoIP 服务。
+
+### 终端恢复和客户端更新
+
+交互式 `vps ssh` 和 `vps add` 启动 SSH 前会保存本地终端设置。SSH 退出时会关闭鼠标上报，异常退出时还会尝试退出备用屏幕并恢复光标。远端命令和重定向输出不会混入清理序列。若整个客户端被强制终止，清理代码可能无法运行。
+
+旧版客户端需要先通过可信渠道手动安装一次带更新公钥的发行版。覆盖原程序即可，保留原用户的 `~/.vpsmanager`。之后在本地终端执行以下命令。
+
+```bash
+vps version          # 显示版本和平台，不联网
+vps update --check   # 只下载并验证版本清单
+vps update           # 有更高的稳定版时下载、验证并替换程序
+```
+
+只在执行 `update` 时检查更新。更新请求发往 `https://vps-auth.olivame.xyz/download/`，不附带设备令牌。客户端验证清单签名、对应平台文件的 SHA-256 和新程序报告的版本。替换成功后，上一版保留在同目录的 `vps.old` 或 `vps.exe.old`。需要回退时，关闭正在使用该程序的会话，将备份改回原文件名。
+
+更新需要安装目录的写权限。按上面的 Linux 安装方式，检查可用普通用户运行，安装使用 `sudo /usr/local/bin/vps update`。Windows 安装在用户目录时通常无需管理员权限。
+
+### 构建签名发行版
+
+无参数构建生成开发版，禁用自更新。若 `bin/` 中已有签名清单，开发版写入 `bin/dev/`。发行构建使用 OpenSSL 3 和独立的 Ed25519 PEM 签名私钥。将私钥保存在项目和下载目录之外，限制为签名用户可读，禁止复用 SSH CA。已安装的客户端只信任编译时内置的公钥，后续发版需沿用对应私钥。
+
+版本号采用递增的 `v主版本.次版本.修订号`。以下版本和路径仅供示例，构建命令只写本地文件。
+
+```bash
+./deploy/build-cli.sh v1.0.0 /secure/vps-release-ed25519.pem
+```
+
+发布时将四个平台的程序和 `vps-release.json` 一同放到下载主机的项目 `bin/` 下。执行 `sudo ./deploy/publish-cli.sh` 会替换正式下载目录的程序，最后替换清单，无需重启管理服务。也可以传入单独的临时目录进行预演。`deploy/install.sh` 部署管理服务时同样会调用此脚本。
 
 ## 目录和恢复
 
