@@ -38,34 +38,53 @@ func runSSHCommand(cmd *exec.Cmd, interactive bool) error {
 		defer signal.Stop(interrupt)
 	}
 
-	guard := haveInput && haveOutput && os.Getenv("WT_SESSION") != "" && os.Getenv("VPS_SSH_KITTY") != "1"
-	vt := outputMode | windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
-	defer func() {
-		if haveOutput {
-			// Never write terminal sequences into a pipe or file. Some older
-			// consoles cannot enable VT processing; still restore their modes.
-			if cmd.Process != nil && windows.SetConsoleMode(out, vt) == nil {
-				resetSSHDisplay(stdout, cmd.ProcessState)
-			}
-			_ = windows.SetConsoleMode(out, outputMode)
-		}
-		if haveInput {
-			// Restore input last: VT mouse modes can affect console input.
-			_ = windows.SetConsoleMode(in, inputMode)
-		}
-	}()
-
-	// Windows Terminal's Kitty keyboard support can leak key releases to
-	// the next program. Do not rely on cleanup after ssh.exe has exited.
-	if guard {
-		// Clear leftover keyboard state from previous connections. Windows
-		// Terminal 1.25 maintains up to eight entries per screen. Enable VT
-		// before spawning ssh so its saved mode also covers the last bytes
-		// drained from the output pipe after the child exits.
-		if windows.SetConsoleMode(out, vt) == nil {
-			_, _ = stdout.WriteString("\x1b[<8u")
-		}
-		return runWithKeyboardFilter(cmd)
+	// Keep the inherited console handles and modes intact while ssh.exe runs.
+	// A stdout pipe changes console detection and can break interactive TUIs.
+	err := cmd.Run()
+	if cmd.Process == nil {
+		return err
 	}
-	return cmd.Run()
+	if haveOutput {
+		if haveInput && cmd.ProcessState != nil && sshDisconnected(cmd.ProcessState.ExitCode()) {
+			recoverSSHConsole(stdout, out, outputMode, cmd.ProcessState)
+		}
+		_ = windows.SetConsoleMode(out, outputMode)
+	}
+	if haveInput {
+		// Restore input last: VT mouse modes can affect console input.
+		_ = windows.SetConsoleMode(in, inputMode)
+	}
+	return err
+}
+
+// OpenSSH reports connection failures as 255. Win32-OpenSSH can also
+// return -1 as a DWORD (0xffffffff). Leave ordinary shell exits alone.
+func sshDisconnected(code int) bool {
+	return code == 255 || uint32(code) == 0xffffffff
+}
+
+const (
+	wtPopKeyboard = "\x1b[<8u"
+	wtLeaveScreen = "\x1b[?2026l" + wtPopKeyboard + endInterruptedSession
+	wtRestoreMain = endKeyboardReporting + endMouseReporting + wtPopKeyboard
+)
+
+func recoverSSHConsole(stdout *os.File, out windows.Handle, mode uint32, state *os.ProcessState) {
+	vt := mode | windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
+	if windows.SetConsoleMode(out, vt) != nil {
+		return
+	}
+	if os.Getenv("WT_SESSION") == "" {
+		resetSSHDisplay(stdout, state)
+		return
+	}
+
+	// End any interrupted synchronized update. Windows Terminal has separate
+	// eight-entry Kitty stacks on the two screens. Just setting the current
+	// flags to zero can leave older entries in those stacks.
+	_, _ = stdout.WriteString(wtLeaveScreen)
+	// Re-enable VT on the main screen and send its reset separately.
+	if windows.SetConsoleMode(out, vt) == nil {
+		_, _ = stdout.WriteString(wtRestoreMain)
+	}
 }
