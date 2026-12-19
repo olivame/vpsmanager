@@ -38,15 +38,13 @@ func runSSHCommand(cmd *exec.Cmd, interactive bool) error {
 		defer signal.Stop(interrupt)
 	}
 
+	guard := haveInput && haveOutput && os.Getenv("WT_SESSION") != "" && os.Getenv("VPS_SSH_KITTY") != "1"
+	vt := outputMode | windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
 	defer func() {
-		if cmd.Process == nil { // Start failed before ssh could change anything.
-			return
-		}
 		if haveOutput {
 			// Never write terminal sequences into a pipe or file. Some older
 			// consoles cannot enable VT processing; still restore their modes.
-			vt := outputMode | windows.ENABLE_PROCESSED_OUTPUT | windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING
-			if windows.SetConsoleMode(out, vt) == nil {
+			if cmd.Process != nil && windows.SetConsoleMode(out, vt) == nil {
 				resetSSHDisplay(stdout, cmd.ProcessState)
 			}
 			_ = windows.SetConsoleMode(out, outputMode)
@@ -56,5 +54,18 @@ func runSSHCommand(cmd *exec.Cmd, interactive bool) error {
 			_ = windows.SetConsoleMode(in, inputMode)
 		}
 	}()
+
+	// Windows Terminal's Kitty keyboard support can leak key releases to
+	// the next program. Do not rely on cleanup after ssh.exe has exited.
+	if guard {
+		// Clear leftover keyboard state from previous connections. Windows
+		// Terminal 1.25 maintains up to eight entries per screen. Enable VT
+		// before spawning ssh so its saved mode also covers the last bytes
+		// drained from the output pipe after the child exits.
+		if windows.SetConsoleMode(out, vt) == nil {
+			_, _ = stdout.WriteString("\x1b[<8u")
+		}
+		return runWithKeyboardFilter(cmd)
+	}
 	return cmd.Run()
 }
